@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3. 구간 타이머(Lap) & 통제변인 기록기</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="top-bar">
+      <h1>⏱️ 03. 구간 타이머 & 통제변인</h1>
+      <p>실시간 랩타임(Lap) 측정 및 실험 환경 변인 통합 기록</p>
+    </header>
+
+    <!-- 스톱워치 & 구간 기록 -->
+    <div class="card">
+      <div class="card-title">
+        <span>실시간 구간 타이머 (Lap)</span>
+        <span class="badge" id="lapCountBadge">0개 구간</span>
+      </div>
+
+      <div style="text-align:center; padding:16px 0; background:#f8fafc; border-radius:12px; border:1px solid #e2e8f0; margin-bottom:12px;">
+        <div id="timerDisplay" style="font-size:2.2rem; font-weight:800; font-variant-numeric:tabular-nums; color:#1e3a8a;">00:00.0</div>
+        <div style="font-size:0.78rem; color:#64748b; margin-top:4px;">구간 기록(Lap)을 누르면 경과 시간이 자동 기록됩니다</div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+        <button class="btn btn-primary" id="startStopBtn" onclick="toggleTimer()" style="margin:0;">시작</button>
+        <button class="btn btn-outline" onclick="recordLap()" style="margin:0;">구간(Lap)</button>
+        <button class="btn btn-danger" onclick="resetTimer()" style="margin:0;">초기화</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>구간</th>
+              <th>구간 시간</th>
+              <th>누적 시간</th>
+            </tr>
+          </thead>
+          <tbody id="lapTableBody">
+            <tr><td colspan="3" style="color:#64748b;">시작 후 구간(Lap) 버튼을 눌러 기록하세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 통제변인 체크리스트 & 실험 조건 기록 -->
+    <div class="card">
+      <div class="card-title">
+        <span>🧪 통제변인 및 실험 환경 기록</span>
+        <span class="badge">DB 저장</span>
+      </div>
+
+      <div class="form-group">
+        <label>실험명</label>
+        <input type="text" id="timerExpName" placeholder="예: 촉매 농도별 기체 발생 실험" />
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label>실내 온도 (℃)</label>
+          <input type="number" id="envTemp" step="0.1" value="24.5" />
+        </div>
+        <div>
+          <label>대기압 (hPa / atm)</label>
+          <input type="text" id="envPress" value="1.00 atm" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>통제변인 점검 (체크 항목 자동 기록)</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:0.82rem; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0;">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" class="cv-check" value="시약농도동일" checked style="width:auto;" /> 시약 농도 동일
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" class="cv-check" value="용액부피동일" checked style="width:auto;" /> 용액 부피 동일
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" class="cv-check" value="표면적·질량동일" checked style="width:auto;" /> 표면적·질량 동일
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input type="checkbox" class="cv-check" value="기체누출점검완료" style="width:auto;" /> 기체 누출 점검
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>특이사항 / 변인 메모</label>
+        <input type="text" id="timerMemo" placeholder="예: 마그네틱 바 교반 속도 300rpm 고정" />
+      </div>
+
+      <!-- 상호작용 UI: 아코디언 -->
+      <button type="button" class="accordion-btn" onclick="toggleAccordion(this)">
+        <span>⚠️ 실험 오차 최소화 체크 가이드</span>
+        <span class="arrow">▼</span>
+      </button>
+      <div class="accordion-content">
+        • <strong>초기 반응 지연:</strong> 시약 투입 직후 마개를 닫기 전 기체 일부가 손실될 수 있으므로 동일 인원이 마개 개폐를 담당합니다.<br>
+        • <strong>온도 변화:</strong> 발열 반응의 경우 반응 진행에 따라 용액 온도가 상승해 속도가 빨라질 수 있습니다.
+      </div>
+
+      <button class="btn btn-success" onclick="saveTimerRecord()" style="margin-top:12px;">☁️ 구글 시트에 타이머·변인 저장</button>
+      <div id="timerSaveStatus" class="status-msg"></div>
+    </div>
+
+    <!-- DB 활용: 과거 실험 통제변인 조회 -->
+    <div class="card">
+      <div class="card-title">
+        <span>🔍 과거 실험 통제변인 · 랩타임 조회</span>
+        <span class="badge">DB 활용</span>
+      </div>
+      <div class="form-row">
+        <input type="text" id="timerSearchInput" placeholder="실험명 검색..." />
+        <button class="btn btn-outline btn-sm" style="margin:0;" onclick="loadTimerRecords()">조회하기</button>
+      </div>
+      <div id="timerLoadStatus" class="status-msg"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>실험명</th>
+              <th>환경·통제변인</th>
+              <th>측정 결과</th>
+            </tr>
+          </thead>
+          <tbody id="timerHistoryBody">
+            <tr><td colspan="3" style="color:#64748b;">조회하기를 눌러 과거 실험 변인을 확인하세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <a href="index.html"><span class="icon">🏠</span>홈</a>
+    <a href="rate.html"><span class="icon">📈</span>반응속도</a>
+    <a href="solution.html"><span class="icon">⚗️</span>용액제조</a>
+    <a href="timer.html" class="active"><span class="icon">⏱️</span>타이머</a>
+  </nav>
+
+  <script src="app.js"></script>
+  <script>
+    let timerInterval = null;
+    let elapsedMs = 0;
+    let lastLapMs = 0;
+    let laps = [];
+
+    function formatTime(ms) {
+      const totalSec = ms / 1000;
+      const mins = Math.floor(totalSec / 60);
+      const secs = (totalSec % 60).toFixed(1).padStart(4, "0");
+      return `${String(mins).padStart(2, "0")}:${secs}`;
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById("startStopBtn");
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        btn.textContent = "계속";
+      } else {
+        const startTime = Date.now() - elapsedMs;
+        timerInterval = setInterval(() => {
+          elapsedMs = Date.now() - startTime;
+          document.getElementById("timerDisplay").textContent = formatTime(elapsedMs);
+        }, 100);
+        btn.textContent = "일시정지";
+      }
+    }
+
+    function recordLap() {
+      if (elapsedMs === 0) return;
+      const splitMs = elapsedMs - lastLapMs;
+      lastLapMs = elapsedMs;
+      laps.push({
+        num: laps.length + 1,
+        splitSec: (splitMs / 1000).toFixed(1),
+        totalSec: (elapsedMs / 1000).toFixed(1),
+        splitText: formatTime(splitMs),
+        totalText: formatTime(elapsedMs)
+      });
+      renderLaps();
+    }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      elapsedMs = 0;
+      lastLapMs = 0;
+      laps = [];
+      document.getElementById("timerDisplay").textContent = "00:00.0";
+      document.getElementById("startStopBtn").textContent = "시작";
+      renderLaps();
+    }
+
+    function renderLaps() {
+      document.getElementById("lapCountBadge").textContent = `${laps.length}개 구간`;
+      const tbody = document.getElementById("lapTableBody");
+      if (laps.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" style="color:#64748b;">시작 후 구간(Lap) 버튼을 눌러 기록하세요.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = laps.slice().reverse().map(l => `
+        <tr>
+          <td><strong>Lap ${l.num}</strong></td>
+          <td>+${l.splitText} (${l.splitSec}s)</td>
+          <td>${l.totalText} (${l.totalSec}s)</td>
+        </tr>
+      `).join("");
+    }
+
+    async function saveTimerRecord() {
+      const name = document.getElementById("timerExpName").value.trim();
+      if (!name) {
+        alert("실험명을 입력하세요.");
+        return;
+      }
+
+      const temp = document.getElementById("envTemp").value;
+      const press = document.getElementById("envPress").value;
+      const checked = Array.from(document.querySelectorAll(".cv-check:checked")).map(c => c.value);
+      const memo = document.getElementById("timerMemo").value.trim();
+      const lapSummary = laps.length > 0
+        ? `총 ${laps.length}구간 (최종 ${laps[laps.length - 1].totalSec}s)`
+        : `단일측정 ${(elapsedMs / 1000).toFixed(1)}s`;
+
+      await saveToSheet({
+        tool: "타이머·변인",
+        expName: name,
+        condition: `${temp}℃ / ${press}`,
+        inputDetail: `통제: ${checked.join(", ") || "없음"}`,
+        resultText: lapSummary,
+        numericValue: Number((elapsedMs / 1000).toFixed(1)),
+        memo: memo || (laps.map(l => `L${l.num}:${l.totalSec}s`).join(", "))
+      }, document.getElementById("timerSaveStatus"));
+    }
+
+    async function loadTimerRecords() {
+      const kw = document.getElementById("timerSearchInput").value.trim().toLowerCase();
+      const all = await loadFromSheet(document.getElementById("timerLoadStatus"));
+      const list = all.filter(r =>
+        r["도구구분"] === "타이머·변인" &&
+        (!kw || (r["실험명"] || "").toLowerCase().includes(kw))
+      );
+
+      const tbody = document.getElementById("timerHistoryBody");
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" style="color:#64748b;">저장된 타이머·변인 기록이 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.slice().reverse().map(r => `
+        <tr>
+          <td><strong>${r["실험명"]}</strong></td>
+          <td>${r["조건구분"]}<br><small style="color:#64748b;">${r["입력데이터"]}</small></td>
+          <td>${r["계산결과값"]}</td>
+        </tr>
+      `).join("");
+    }
+  </script>
+</body>
+</html>
