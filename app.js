@@ -1,5 +1,5 @@
 // ★ 아래 따옴표 안에 본인의 Google Apps Script 웹 앱 URL을 붙여넣으세요.
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzamj1Tss0ndwbbnJSbolVXysEuiYP5t8QkDOP3tmKkaKuaulFQRFUMJL4wARSAZjgVHA/exec";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby46aJ4-h7JGeEmMVcV6alLw6VMtCpc0lXewp6qRN6Csp8Je2wwz4gnKvyXfe_Hmr8w-Q/exec";
 
 function isScriptConfigured() {
   return SCRIPT_URL && SCRIPT_URL.startsWith("https://script.google.com/");
