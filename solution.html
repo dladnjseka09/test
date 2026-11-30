@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2. 용액 제조 · 희석 계산기</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="top-bar">
+      <h1>⚗️ 02. 용액 제조 · 희석 계산기</h1>
+      <p>고체 시약 질량(g) 및 원액 희석(M₁V₁=M₂V₂) 정밀 계산</p>
+    </header>
+
+    <div class="card">
+      <div class="card-title">
+        <span>용액 조건 입력</span>
+        <span class="badge">실험 전 준비</span>
+      </div>
+
+      <div class="form-group">
+        <label>실험명 / 시약명</label>
+        <input type="text" id="solExpName" placeholder="예: 0.5M NaOH 수용액 제조" />
+      </div>
+
+      <!-- 상호작용 UI: 탭 전환 -->
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchSolTab('solid', this)">고체 시약 용해</button>
+        <button class="tab-btn" onclick="switchSolTab('dilute', this)">원액 희석 (M₁V₁=M₂V₂)</button>
+      </div>
+
+      <!-- 탭 1: 고체 시약 용해 -->
+      <div id="sol-panel-solid" class="tab-panel active">
+        <div class="form-row">
+          <div>
+            <label>화학식량/몰질량 (g/mol)</label>
+            <input type="number" id="molarMass" step="0.01" placeholder="예: 40.00" />
+          </div>
+          <div>
+            <label>목표 몰농도 M (M)</label>
+            <input type="number" id="targetM1" step="0.01" placeholder="예: 0.5" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>목표 용액 부피 V (mL)</label>
+          <input type="number" id="targetV1" placeholder="예: 100" />
+        </div>
+        <button class="btn btn-primary" onclick="calcSolid()">필요한 시약 질량(g) 계산</button>
+      </div>
+
+      <!-- 탭 2: 원액 희석 -->
+      <div id="sol-panel-dilute" class="tab-panel">
+        <div class="form-row">
+          <div>
+            <label>원액 농도 M₁ (M)</label>
+            <input type="number" id="stockM1" step="0.01" placeholder="예: 2.0" />
+          </div>
+          <div>
+            <label>희석 목표 농도 M₂ (M)</label>
+            <input type="number" id="diluteM2" step="0.01" placeholder="예: 0.5" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>희석 목표 부피 V₂ (mL)</label>
+          <input type="number" id="diluteV2" placeholder="예: 100" />
+        </div>
+        <button class="btn btn-primary" onclick="calcDilute()">필요한 원액 부피(mL) 계산</button>
+      </div>
+
+      <div id="solResultBox" class="result-highlight" style="display:none;"></div>
+
+      <button class="btn btn-success" onclick="saveSolutionRecord()" style="margin-top:12px;">☁️ 구글 시트에 레시피 저장</button>
+      <div id="solSaveStatus" class="status-msg"></div>
+    </div>
+
+    <!-- DB 활용: 저장된 용액 레시피 검색 및 목록 -->
+    <div class="card">
+      <div class="card-title">
+        <span>📋 저장된 용액 레시피 조회</span>
+        <span class="badge">DB 활용</span>
+      </div>
+      <div class="form-row">
+        <input type="text" id="solSearchInput" placeholder="시약명/실험명 검색..." />
+        <button class="btn btn-outline btn-sm" style="margin:0;" onclick="loadSolutions()">목록 불러오기</button>
+      </div>
+      <div id="solLoadStatus" class="status-msg"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>실험/시약명</th>
+              <th>방식</th>
+              <th>계산 결과</th>
+            </tr>
+          </thead>
+          <tbody id="solTableBody">
+            <tr><td colspan="3" style="color:#64748b;">목록 불러오기를 눌러 저장된 레시피를 확인하세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <a href="index.html"><span class="icon">🏠</span>홈</a>
+    <a href="rate.html"><span class="icon">📈</span>반응속도</a>
+    <a href="solution.html" class="active"><span class="icon">⚗️</span>용액제조</a>
+    <a href="timer.html"><span class="icon">⏱️</span>타이머</a>
+  </nav>
+
+  <script src="app.js"></script>
+  <script>
+    let solMode = "solid";
+    let lastSolRecord = null;
+
+    function switchSolTab(mode, btn) {
+      solMode = mode;
+      document.querySelectorAll(".tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.getElementById("sol-panel-" + mode).classList.add("active");
+      document.getElementById("solResultBox").style.display = "none";
+    }
+
+    function calcSolid() {
+      const mw = parseFloat(document.getElementById("molarMass").value);
+      const m = parseFloat(document.getElementById("targetM1").value);
+      const vMl = parseFloat(document.getElementById("targetV1").value);
+
+      if (isNaN(mw) || isNaN(m) || isNaN(vMl) || mw <= 0 || m <= 0 || vMl <= 0) {
+        alert("몰질량, 목표 농도, 부피를 모두 양수로 입력하세요.");
+        return;
+      }
+
+      const massG = m * (vMl / 1000) * mw;
+      const box = document.getElementById("solResultBox");
+      box.style.display = "block";
+      box.innerHTML = `
+        <strong>✅ 필요한 고체 시약 질량: ${massG.toFixed(3)} g</strong><br>
+        <small>1) 시약 ${massG.toFixed(3)}g 칭량 → 2) 소량 증류수에 완전히 용해 → 3) ${vMl}mL 부피 플라스크 눈금선까지 증류수 채움</small>
+      `;
+
+      lastSolRecord = {
+        condition: "고체시약용해",
+        inputDetail: `Mw=${mw}, 목표 ${m}M, ${vMl}mL`,
+        resultText: `시약 ${massG.toFixed(3)} g 필요`,
+        numericValue: Number(massG.toFixed(3))
+      };
+    }
+
+    function calcDilute() {
+      const m1 = parseFloat(document.getElementById("stockM1").value);
+      const m2 = parseFloat(document.getElementById("diluteM2").value);
+      const v2 = parseFloat(document.getElementById("diluteV2").value);
+
+      if (isNaN(m1) || isNaN(m2) || isNaN(v2) || m1 <= 0 || m2 <= 0 || v2 <= 0) {
+        alert("원액 농도, 목표 농도, 목표 부피를 모두 입력하세요.");
+        return;
+      }
+      if (m2 >= m1) {
+        alert("희석 목표 농도(M₂)는 원액 농도(M₁)보다 작아야 합니다.");
+        return;
+      }
+
+      const v1 = (m2 * v2) / m1;
+      const water = v2 - v1;
+      const box = document.getElementById("solResultBox");
+      box.style.display = "block";
+      box.innerHTML = `
+        <strong>✅ 필요한 원액 부피(V₁): ${v1.toFixed(2)} mL</strong><br>
+        <small>• 첨가할 증류수 부피: 약 ${water.toFixed(2)} mL (총 ${v2} mL 맞춤)</small>
+      `;
+
+      lastSolRecord = {
+        condition: "원액희석(M1V1=M2V2)",
+        inputDetail: `원액 ${m1}M → ${m2}M (${v2}mL)`,
+        resultText: `원액 ${v1.toFixed(2)} mL 취함`,
+        numericValue: Number(v1.toFixed(2))
+      };
+    }
+
+    async function saveSolutionRecord() {
+      const name = document.getElementById("solExpName").value.trim();
+      if (!name) {
+        alert("실험명 또는 시약명을 입력하세요.");
+        return;
+      }
+      if (!lastSolRecord) {
+        alert("먼저 계산 버튼을 눌러 결과를 산출하세요.");
+        return;
+      }
+
+      await saveToSheet({
+        tool: "용액제조",
+        expName: name,
+        condition: lastSolRecord.condition,
+        inputDetail: lastSolRecord.inputDetail,
+        resultText: lastSolRecord.resultText,
+        numericValue: lastSolRecord.numericValue,
+        memo: "용액제조 레시피"
+      }, document.getElementById("solSaveStatus"));
+    }
+
+    async function loadSolutions() {
+      const kw = document.getElementById("solSearchInput").value.trim().toLowerCase();
+      const all = await loadFromSheet(document.getElementById("solLoadStatus"));
+      const list = all.filter(r =>
+        r["도구구분"] === "용액제조" &&
+        (!kw || (r["실험명"] || "").toLowerCase().includes(kw))
+      );
+
+      const tbody = document.getElementById("solTableBody");
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" style="color:#64748b;">저장된 용액 레시피가 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.slice().reverse().map(r => `
+        <tr>
+          <td><strong>${r["실험명"]}</strong></td>
+          <td>${r["조건구분"]}</td>
+          <td>${r["계산결과값"]}</td>
+        </tr>
+      `).join("");
+    }
+  </script>
+</body>
+</html>
