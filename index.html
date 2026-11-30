@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemLab Helper - 화학 실험 올인원 웹앱</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="top-bar">
+      <h1>🧪 ChemLab Helper</h1>
+      <p>실험 전 용액 제조부터 반응속도 그래프·변인 기록까지</p>
+    </header>
+
+    <div class="card">
+      <div class="card-title">
+        <span>실험 도구 선택</span>
+        <span class="badge">3가지 핵심 기능</span>
+      </div>
+
+      <a href="rate.html" class="menu-card">
+        <div class="menu-num">01</div>
+        <div class="menu-info">
+          <h3>농도-시간 그래프 & 반응속도</h3>
+          <p>기체 부피(PV=nRT) 자동 환산 및 농도 그래프 분석</p>
+        </div>
+      </a>
+
+      <a href="solution.html" class="menu-card">
+        <div class="menu-num">02</div>
+        <div class="menu-info">
+          <h3>용액 제조 · 희석 계산기</h3>
+          <p>고체 시약 질량(g) 및 원액 희석(M₁V₁=M₂V₂) 계산</p>
+        </div>
+      </a>
+
+      <a href="timer.html" class="menu-card" style="margin-bottom:0;">
+        <div class="menu-num">03</div>
+        <div class="menu-info">
+          <h3>구간 타이머(Lap) & 통제변인</h3>
+          <p>스톱워치 구간 측정 및 실험 환경 변인 통합 기록</p>
+        </div>
+      </a>
+    </div>
+
+    <!-- 시트 DB 통계 및 통합 검색 -->
+    <div class="card">
+      <div class="card-title">
+        <span>📊 구글 시트 통합 기록 조회</span>
+        <button class="btn btn-outline btn-sm" style="width:auto;margin:0;" onclick="refreshAllRecords()">새로고침</button>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="num" id="statTotal">-</div>
+          <div class="lbl">전체 기록</div>
+        </div>
+        <div class="stat-box">
+          <div class="num" id="statRate">-</div>
+          <div class="lbl">반응속도</div>
+        </div>
+        <div class="stat-box">
+          <div class="num" id="statOther">-</div>
+          <div class="lbl">용액·타이머</div>
+        </div>
+      </div>
+
+      <div class="tabs" style="margin-top:10px;">
+        <button class="tab-btn active" onclick="setFilter('전체', this)">전체</button>
+        <button class="tab-btn" onclick="setFilter('반응속도', this)">반응속도</button>
+        <button class="tab-btn" onclick="setFilter('용액제조', this)">용액제조</button>
+        <button class="tab-btn" onclick="setFilter('타이머·변인', this)">타이머</button>
+      </div>
+
+      <div class="form-group">
+        <input type="text" id="homeSearch" placeholder="실험명 또는 조건으로 검색..." oninput="renderHomeTable()" />
+      </div>
+
+      <div id="homeStatus" class="status-msg"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>도구</th>
+              <th>실험명</th>
+              <th>결과값</th>
+            </tr>
+          </thead>
+          <tbody id="homeTableBody">
+            <tr><td colspan="3" style="color:#64748b;">상단 새로고침을 눌러 시트 데이터를 불러오세요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <a href="index.html" class="active"><span class="icon">🏠</span>홈</a>
+    <a href="rate.html"><span class="icon">📈</span>반응속도</a>
+    <a href="solution.html"><span class="icon">⚗️</span>용액제조</a>
+    <a href="timer.html"><span class="icon">⏱️</span>타이머</a>
+  </nav>
+
+  <script src="app.js"></script>
+  <script>
+    let allSheetRows = [];
+    let currentToolFilter = "전체";
+
+    async function refreshAllRecords() {
+      const statusEl = document.getElementById("homeStatus");
+      allSheetRows = await loadFromSheet(statusEl);
+      updateHomeStats();
+      renderHomeTable();
+    }
+
+    function updateHomeStats() {
+      const total = allSheetRows.length;
+      const rateCnt = allSheetRows.filter(r => r["도구구분"] === "반응속도").length;
+      const otherCnt = total - rateCnt;
+      document.getElementById("statTotal").textContent = total + "건";
+      document.getElementById("statRate").textContent = rateCnt + "건";
+      document.getElementById("statOther").textContent = otherCnt + "건";
+    }
+
+    function setFilter(tool, btn) {
+      currentToolFilter = tool;
+      document.querySelectorAll(".tabs .tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderHomeTable();
+    }
+
+    function renderHomeTable() {
+      const kw = document.getElementById("homeSearch").value.trim().toLowerCase();
+      const tbody = document.getElementById("homeTableBody");
+      const filtered = allSheetRows.filter(r => {
+        const matchTool = currentToolFilter === "전체" || r["도구구분"] === currentToolFilter;
+        const text = `${r["실험명"] || ""} ${r["조건구분"] || ""} ${r["계산결과값"] || ""}`.toLowerCase();
+        return matchTool && text.includes(kw);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" style="color:#64748b;">조건에 맞는 기록이 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.slice().reverse().map(r => `
+        <tr>
+          <td><span class="badge">${r["도구구분"] || "-"}</span></td>
+          <td><strong>${r["실험명"] || "-"}</strong><br><small style="color:#64748b;">${r["조건구분"] || ""}</small></td>
+          <td>${r["계산결과값"] || "-"}</td>
+        </tr>
+      `).join("");
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (isScriptConfigured()) refreshAllRecords();
+    });
+  </script>
+</body>
+</html>
