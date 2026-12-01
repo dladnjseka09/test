@@ -32,13 +32,11 @@
         </div>
       </div>
 
-      <!-- 상호작용 UI: 탭 전환 -->
       <div class="tabs">
         <button class="tab-btn active" onclick="switchInputMode('gas', this)">기체 부피(PV=nRT)</button>
         <button class="tab-btn" onclick="switchInputMode('conc', this)">농도 직접 입력</button>
       </div>
 
-      <!-- 탭 1: 기체 부피 -> 농도 환산 설정 -->
       <div id="panel-gas" class="tab-panel active">
         <div class="form-row">
           <div>
@@ -94,7 +92,6 @@
         <button class="btn btn-primary" onclick="addGasPoint()">+ 부피 환산 후 데이터 추가</button>
       </div>
 
-      <!-- 탭 2: 농도 직접 입력 -->
       <div id="panel-conc" class="tab-panel">
         <div class="form-row">
           <div>
@@ -156,17 +153,18 @@
       <div id="rateSaveStatus" class="status-msg"></div>
     </div>
 
-    <!-- DB 활용: 시트에서 저장된 실험 불러오기 및 그래프 재현 -->
+    <!-- DB 활용: 반응속도 전용 시계열 분석 & 그래프 불러오기 -->
     <div class="card">
       <div class="card-title">
-        <span>🔍 시트(DB) 실험 불러오기 · 통계</span>
-        <span class="badge">DB 활용</span>
+        <span>🔍 저장된 반응속도 실험 그래프 불러오기</span>
+        <span class="badge">시트 1 분석</span>
       </div>
       <div class="form-row">
-        <input type="text" id="searchExpInput" placeholder="실험명 검색..." />
+        <input type="text" id="searchExpInput" placeholder="실험명 검색 (비우면 전체)..." />
         <button class="btn btn-outline btn-sm" style="margin:0;" onclick="loadSavedRateExp()">불러오기</button>
       </div>
       <div id="rateLoadStatus" class="status-msg"></div>
+      <div id="expGroupButtons" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;"></div>
       <div id="loadedSummary" class="result-highlight" style="display:none;"></div>
     </div>
   </div>
@@ -181,8 +179,9 @@
   <script src="app.js"></script>
   <script>
     let currentMode = "gas";
-    let points = []; // { t, rawText, conc, rate }
+    let points = [];
     let chartInstance = null;
+    let groupedRateExperiments = {};
 
     function switchInputMode(mode, btn) {
       currentMode = mode;
@@ -261,7 +260,6 @@
         }
       }
 
-      // 통계 계산
       if (points.length >= 2) {
         const first = points[0];
         const last = points[points.length - 1];
@@ -278,7 +276,6 @@
         document.getElementById("deltaConcVal").textContent = "-";
       }
 
-      // 테이블 렌더링
       const tbody = document.getElementById("pointTableBody");
       if (points.length === 0) {
         tbody.innerHTML = `<tr><td colspan="4" style="color:#64748b;">측정 데이터를 추가하면 그래프가 그려집니다.</td></tr>`;
@@ -359,31 +356,65 @@
     async function loadSavedRateExp() {
       const kw = document.getElementById("searchExpInput").value.trim().toLowerCase();
       const statusEl = document.getElementById("rateLoadStatus");
-      const all = await loadFromSheet(statusEl);
-      const matched = all.filter(r =>
-        r["도구구분"] === "반응속도" &&
-        (!kw || (r["실험명"] || "").toLowerCase().includes(kw))
-      );
+      const rateRows = await loadFromSheet(statusEl, "반응속도");
+      const matched = rateRows.filter(r => !kw || (r["실험명"] || "").toLowerCase().includes(kw));
 
+      const btnWrap = document.getElementById("expGroupButtons");
       const box = document.getElementById("loadedSummary");
+      groupedRateExperiments = {};
+      btnWrap.innerHTML = "";
+
       if (matched.length === 0) {
         box.style.display = "block";
         box.innerHTML = "일치하는 반응속도 실험 기록이 없습니다.";
         return;
       }
 
-      // 시트에서 불러온 데이터로 그래프 다시 그리기
-      const labels = matched.map(r => r["비고메모"] || r["입력데이터"]);
-      const concs = matched.map(r => parseFloat(r["핵심수치"]) || 0);
-      updateChart(labels, concs, `DB 조회: ${matched[0]["실험명"]}`);
+      matched.forEach(r => {
+        const key = `${r["실험명"]} | ${r["조건구분"]}`;
+        if (!groupedRateExperiments[key]) groupedRateExperiments[key] = [];
+        groupedRateExperiments[key].push(r);
+      });
 
-      const maxC = Math.max(...concs);
-      const minC = Math.min(...concs);
+      const keys = Object.keys(groupedRateExperiments);
+      btnWrap.innerHTML = keys.map((k, idx) => `
+        <button type="button" class="btn btn-outline btn-sm" style="width:auto;margin:0;" onclick="renderRateGroup('${k.replace(/'/g, "\\'")}')">
+          📈 ${k.split(" | ")[0]} (${groupedRateExperiments[k].length}점)
+        </button>
+      `).join("");
+
+      renderRateGroup(keys[keys.length - 1]);
+    }
+
+    function renderRateGroup(key) {
+      const rows = groupedRateExperiments[key];
+      if (!rows || rows.length === 0) return;
+
+      const parsed = rows.map(r => {
+        const tMatch = String(r["비고메모"] || r["입력데이터"] || "").match(/t=([\d.]+)/);
+        const tVal = tMatch ? parseFloat(tMatch[1]) : 0;
+        const cVal = parseFloat(r["핵심수치"]) || 0;
+        return { t: tVal, conc: cVal, raw: r["입력데이터"] || "", res: r["계산결과값"] || "" };
+      }).sort((a, b) => a.t - b.t);
+
+      updateChart(parsed.map(p => p.t + "s"), parsed.map(p => p.conc), `DB 조회: ${rows[0]["실험명"]}`);
+
+      const first = parsed[0];
+      const last = parsed[parsed.length - 1];
+      const dt = last.t - first.t;
+      const avgSpeed = (parsed.length >= 2 && dt > 0) ? ((first.conc - last.conc) / dt).toFixed(4) : "-";
+
+      const box = document.getElementById("loadedSummary");
       box.style.display = "block";
       box.innerHTML = `
-        <strong>📌 조회된 실험: ${matched[0]["실험명"]}</strong> (${matched.length}개 데이터)<br>
-        • 농도 범위: ${minC.toFixed(4)} M ~ ${maxC.toFixed(4)} M (변화량 ${(maxC - minC).toFixed(4)} M)<br>
-        • 조건: ${matched[0]["조건구분"]}
+        <strong>📈 ${rows[0]["실험명"]}</strong> <span class="badge">${rows[0]["조건구분"]}</span><br>
+        <div style="margin:6px 0;font-size:0.84rem;">
+          • <strong>농도 변화:</strong> ${first.conc} M → ${last.conc} M (총 ${(first.conc - last.conc).toFixed(4)} M 감소)<br>
+          • <strong>전체 평균 반응속도:</strong> ${avgSpeed} M/s (측정 ${parsed.length}구간)
+        </div>
+        <div style="font-size:0.78rem;color:#334155;background:#fff;padding:8px;border-radius:6px;border:1px solid #cbd5e1;">
+          ${parsed.map(p => `• <strong>${p.t}s</strong>: ${p.raw} → <strong>${p.conc} M</strong>`).join("<br>")}
+        </div>
       `;
     }
 
