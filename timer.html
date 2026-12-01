@@ -93,7 +93,6 @@
         <input type="text" id="timerMemo" placeholder="예: 마그네틱 바 교반 속도 300rpm 고정" />
       </div>
 
-      <!-- 상호작용 UI: 아코디언 -->
       <button type="button" class="accordion-btn" onclick="toggleAccordion(this)">
         <span>⚠️ 실험 오차 최소화 체크 가이드</span>
         <span class="arrow">▼</span>
@@ -107,30 +106,19 @@
       <div id="timerSaveStatus" class="status-msg"></div>
     </div>
 
-    <!-- DB 활용: 과거 실험 통제변인 조회 -->
+    <!-- DB 활용: 환경·통제변인 리포트 카드 조회 -->
     <div class="card">
       <div class="card-title">
-        <span>🔍 과거 실험 통제변인 · 랩타임 조회</span>
-        <span class="badge">DB 활용</span>
+        <span>🔍 과거 실험 통제변인 · 랩타임 리포트</span>
+        <span class="badge">시트 3 조회</span>
       </div>
       <div class="form-row">
-        <input type="text" id="timerSearchInput" placeholder="실험명 검색..." />
+        <input type="text" id="timerSearchInput" placeholder="실험명 또는 환경조건 검색..." />
         <button class="btn btn-outline btn-sm" style="margin:0;" onclick="loadTimerRecords()">조회하기</button>
       </div>
       <div id="timerLoadStatus" class="status-msg"></div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>실험명</th>
-              <th>환경·통제변인</th>
-              <th>측정 결과</th>
-            </tr>
-          </thead>
-          <tbody id="timerHistoryBody">
-            <tr><td colspan="3" style="color:#64748b;">조회하기를 눌러 과거 실험 변인을 확인하세요.</td></tr>
-          </tbody>
-        </table>
+      <div id="timerReportList" style="margin-top:10px;">
+        <div style="text-align:center;color:#64748b;font-size:0.83rem;padding:10px;">조회하기를 눌러 과거 실험 변인을 확인하세요.</div>
       </div>
     </div>
   </div>
@@ -224,9 +212,12 @@
       const press = document.getElementById("envPress").value;
       const checked = Array.from(document.querySelectorAll(".cv-check:checked")).map(c => c.value);
       const memo = document.getElementById("timerMemo").value.trim();
+      const lapDetail = laps.map(l => `L${l.num}:${l.totalSec}s`).join(", ");
       const lapSummary = laps.length > 0
         ? `총 ${laps.length}구간 (최종 ${laps[laps.length - 1].totalSec}s)`
         : `단일측정 ${(elapsedMs / 1000).toFixed(1)}s`;
+
+      const combinedMemo = [memo, lapDetail].filter(Boolean).join(" / ");
 
       await saveToSheet({
         tool: "타이머·변인",
@@ -235,31 +226,44 @@
         inputDetail: `통제: ${checked.join(", ") || "없음"}`,
         resultText: lapSummary,
         numericValue: Number((elapsedMs / 1000).toFixed(1)),
-        memo: memo || (laps.map(l => `L${l.num}:${l.totalSec}s`).join(", "))
+        memo: combinedMemo || "특이사항 없음"
       }, document.getElementById("timerSaveStatus"));
     }
 
     async function loadTimerRecords() {
       const kw = document.getElementById("timerSearchInput").value.trim().toLowerCase();
-      const all = await loadFromSheet(document.getElementById("timerLoadStatus"));
-      const list = all.filter(r =>
-        r["도구구분"] === "타이머·변인" &&
-        (!kw || (r["실험명"] || "").toLowerCase().includes(kw))
-      );
+      const timerRows = await loadFromSheet(document.getElementById("timerLoadStatus"), "타이머·변인");
+      const list = timerRows.filter(r => {
+        const text = `${r["실험명"] || ""} ${r["조건구분"] || ""} ${r["입력데이터"] || ""}`.toLowerCase();
+        return !kw || text.includes(kw);
+      });
 
-      const tbody = document.getElementById("timerHistoryBody");
+      const container = document.getElementById("timerReportList");
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="3" style="color:#64748b;">저장된 타이머·변인 기록이 없습니다.</td></tr>`;
+        container.innerHTML = `<div style="text-align:center;color:#64748b;font-size:0.83rem;padding:10px;">저장된 타이머·변인 기록이 없습니다.</div>`;
         return;
       }
 
-      tbody.innerHTML = list.slice().reverse().map(r => `
-        <tr>
-          <td><strong>${r["실험명"]}</strong></td>
-          <td>${r["조건구분"]}<br><small style="color:#64748b;">${r["입력데이터"]}</small></td>
-          <td>${r["계산결과값"]}</td>
-        </tr>
-      `).join("");
+      container.innerHTML = list.slice().reverse().map(r => {
+        const rawControls = (r["입력데이터"] || "").replace("통제:", "").trim();
+        const badges = rawControls && rawControls !== "없음"
+          ? rawControls.split(",").map(c => `<span style="display:inline-block;background:#e0f2fe;color:#0369a1;font-size:0.72rem;padding:2px 7px;border-radius:6px;margin:2px 3px 2px 0;font-weight:600;">✓ ${c.trim()}</span>`).join("")
+          : `<span style="font-size:0.75rem;color:#64748b;">체크된 통제변인 없음</span>`;
+
+        return `
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #16a34a;border-radius:10px;padding:11px 12px;margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <strong style="font-size:0.93rem;color:#0f172a;">🧪 ${r["실험명"]}</strong>
+              <span class="badge">${r["조건구분"] || "-"}</span>
+            </div>
+            <div style="margin:4px 0;">${badges}</div>
+            <div style="font-size:0.84rem;color:#15803d;font-weight:700;margin-top:4px;">
+              ⏱️ 측정 시간: ${r["계산결과값"] || "-"}
+            </div>
+            ${r["비고메모"] ? `<div style="font-size:0.78rem;color:#475569;margin-top:3px;">📝 상세/구간: ${r["비고메모"]}</div>` : ""}
+          </div>
+        `;
+      }).join("");
     }
   </script>
 </body>
