@@ -1,11 +1,11 @@
-// ★ 아래 따옴표 안에 본인의 Google Apps Script 웹 앱 URL을 붙여넣으세요.
+// ★ 기존에 입력해 둔 본인의 Google Apps Script 웹 앱 URL을 그대로 유지하세요.
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby46aJ4-h7JGeEmMVcV6alLw6VMtCpc0lXewp6qRN6Csp8Je2wwz4gnKvyXfe_Hmr8w-Q/exec";
 
 function isScriptConfigured() {
   return SCRIPT_URL && SCRIPT_URL.startsWith("https://script.google.com/");
 }
 
-// 구글 시트에 데이터 저장 (단일 객체 또는 객체 배열)
+// 구글 시트에 데이터 저장
 async function saveToSheet(records, statusEl) {
   if (!isScriptConfigured()) {
     if (statusEl) {
@@ -45,8 +45,8 @@ async function saveToSheet(records, statusEl) {
   }
 }
 
-// 구글 시트에서 전체 데이터 불러오기
-async function loadFromSheet(statusEl) {
+// 구글 시트에서 데이터 불러오기 (filterTool 지정 시 해당 도구 데이터만 필터링 및 건수 표시)
+async function loadFromSheet(statusEl, filterTool = null) {
   if (!isScriptConfigured()) {
     if (statusEl) {
       statusEl.style.color = "#dc2626";
@@ -64,11 +64,16 @@ async function loadFromSheet(statusEl) {
     const res = await fetch(SCRIPT_URL);
     const json = await res.json();
     if (json.status === "success") {
+      const resultData = filterTool
+        ? json.data.filter(r => r["도구구분"] === filterTool)
+        : json.data;
+
       if (statusEl) {
         statusEl.style.color = "#16a34a";
-        statusEl.textContent = `✅ 총 ${json.data.length}건의 시트 데이터를 불러왔습니다.`;
+        const label = filterTool ? `${filterTool} 기록` : "전체 시트 데이터";
+        statusEl.textContent = `✅ ${label} ${resultData.length}건을 불러왔습니다.`;
       }
-      return json.data;
+      return resultData;
     } else {
       throw new Error("조회 실패");
     }
